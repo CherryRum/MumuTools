@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.pocket.installer"
-    android:versionName="1.2.0" android:versionCode="3">
+    android:versionName="1.3.0" android:versionCode="4">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
@@ -27,9 +27,6 @@
                 <data android:scheme="file"/>
                 <data android:mimeType="application/vnd.android.package-archive"/>
                 <data android:mimeType="application/octet-stream"/>
-                <data android:mimeType="application/zip"/>
-                <data android:mimeType="application/x-zip-compressed"/>
-                <data android:mimeType="application/x-zip"/>
                 <data android:mimeType="application/apk"/>
                 <data android:mimeType="application/x-apk"/>
                 <data android:mimeType="application/apks"/>
@@ -48,7 +45,6 @@
                 <data android:mimeType="application/apks.1.1"/>
                 <data android:mimeType="application/xapk.1"/>
                 <data android:mimeType="application/apkm.1"/>
-                <data android:mimeType="application/zip.1"/>
                 <data android:mimeType="binary/octet-stream"/>
             </intent-filter>
             <!-- Only handle ambiguous types with opaque IDs for common chat file providers. -->
@@ -87,8 +83,6 @@
                 <data android:pathSuffix=".xapk.1" android:pathPattern=".*\\.xapk\\.1"/>
                 <data android:pathSuffix=".apkm" android:pathPattern=".*\\.apkm"/>
                 <data android:pathSuffix=".apkm.1" android:pathPattern=".*\\.apkm\\.1"/>
-                <data android:pathSuffix=".zip" android:pathPattern=".*\\.zip"/>
-                <data android:pathSuffix=".zip.1" android:pathPattern=".*\\.zip\\.1"/>
             </intent-filter>
             <!-- An incorrect MIME type is accepted only for a matching package suffix. -->
             <intent-filter>
@@ -111,8 +105,6 @@
                 <data android:pathSuffix=".xapk.1" android:pathPattern=".*\\.xapk\\.1"/>
                 <data android:pathSuffix=".apkm" android:pathPattern=".*\\.apkm"/>
                 <data android:pathSuffix=".apkm.1" android:pathPattern=".*\\.apkm\\.1"/>
-                <data android:pathSuffix=".zip" android:pathPattern=".*\\.zip"/>
-                <data android:pathSuffix=".zip.1" android:pathPattern=".*\\.zip\\.1"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
@@ -120,9 +112,6 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="application/vnd.android.package-archive"/>
                 <data android:mimeType="application/octet-stream"/>
-                <data android:mimeType="application/zip"/>
-                <data android:mimeType="application/x-zip-compressed"/>
-                <data android:mimeType="application/x-zip"/>
                 <data android:mimeType="application/apk"/>
                 <data android:mimeType="application/x-apk"/>
                 <data android:mimeType="application/apks"/>
@@ -141,7 +130,6 @@
                 <data android:mimeType="application/apks.1.1"/>
                 <data android:mimeType="application/xapk.1"/>
                 <data android:mimeType="application/apkm.1"/>
-                <data android:mimeType="application/zip.1"/>
                 <data android:mimeType="application/1"/>
                 <data android:mimeType="application/x-unknown"/>
                 <data android:mimeType="application/octetstream"/>

@@ -23,11 +23,14 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public final class MainActivity extends Activity {
-    static final int INK=0xff17382f, SUB=0xff597369, GREEN=0xff17644d, MINT=0xffe4f4e9,
-            BG=0xfff5f8f4, WHITE=0xffffffff, RED=0xffad452f, SAND=0xfffcefd9, GOLD=0xffa96121;
-    private static final int SAVE=11, SEARCH=12;
-    private static final String VERSION="1.2.0", WEB="https://github.com/CherryRum/MumuTools";
-    private boolean compact,quick,quickSubmitted,showingHome;
+    static final int INK=0xff202122, SUB=0xff707173, ACCENT=0xffd94b1e, MINT=0xfff3f3f2,
+            BG=0xfff6f6f5, WHITE=0xffffffff, RED=0xffa53718, SAND=0xfffff1e9;
+    static final Set<File> activeImports=ConcurrentHashMap.newKeySet();
+    private Dashboard dash;
+    static final int SAVE=11, SEARCH=12;
+    static final String VERSION="1.3.0", WEB="https://github.com/CherryRum/MumuTools";
+    private boolean compact,quick,quickSubmitted;
+    boolean showingHome;
     private String restoreChosen;
     private Drawable appIcon;
     private Export.Item chosen;
@@ -39,9 +42,9 @@ public final class MainActivity extends Activity {
     private String installedCert="";
     static final String PREF="local";
     private static final int PICK=10;
-    private final ExecutorService pool=Executors.newSingleThreadExecutor();
-    private LinearLayout panel;
-    private ScrollView page;
+    final ExecutorService pool=Executors.newSingleThreadExecutor();
+    LinearLayout panel;
+    ScrollView page;
     private TextView progressTitle,progressText;
     private ProgressBar progress;
     private Sources.Result result;
@@ -77,6 +80,7 @@ public final class MainActivity extends Activity {
         outer.setGravity(Gravity.CENTER_HORIZONTAL);
         page.addView(outer,new ScrollView.LayoutParams(-1,-2));
         panel=stack(null);
+        dash=new Dashboard(this);
         panel.setPadding(dp(20),dp(16),dp(20),dp(20));
         outer.addView(panel,new LinearLayout.LayoutParams(-1,-2));
         outer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
@@ -92,7 +96,7 @@ public final class MainActivity extends Activity {
         pool.execute(()->{
             File[] dirs=getCacheDir().listFiles();
             if (dirs!=null) for (File dir:dirs)
-                if (dir.getName().startsWith("import-") && System.currentTimeMillis()-dir.lastModified()>3600000L)
+                if (dir.getName().startsWith("import-") && !activeImports.contains(dir) && System.currentTimeMillis()-dir.lastModified()>3600000L)
                     Sources.clear(dir);
         });
         if(state!=null) {
@@ -126,7 +130,8 @@ public final class MainActivity extends Activity {
         }
     }
     private void back() {
-        if(showingHome || compact || submitted) finish(); else reset();
+        if(dash.inAbout) dash.settings();
+        else if(showingHome || compact || submitted) finish(); else reset();
     }
     @Override public void onBackPressed(){ back(); }
     int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
@@ -148,7 +153,7 @@ public final class MainActivity extends Activity {
     }
     LinearLayout card(int color,int top) {
         LinearLayout box=stack(null);
-        box.setBackground(round(color,22));
+        box.setBackground(round(color,14));
         box.setPadding(dp(20),dp(19),dp(20),dp(20));
         add(panel,box,top);
         return box;
@@ -161,11 +166,11 @@ public final class MainActivity extends Activity {
         add(box,v,top); return v;
     }
     TextView button(LinearLayout p,String label,boolean major,int top,Runnable fn) {
-        TextView b=line(p,label,16,major?WHITE:GREEN,true,top);
+        TextView b=line(p,label,16,major?WHITE:INK,true,top);
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(dp(54));
         b.setPadding(dp(12),dp(11),dp(12),dp(11));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30000000),round(major?GREEN:MINT,18),null));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30000000),round(major?INK:MINT,12),null));
         b.setClickable(true); b.setFocusable(true);
         b.setOnClickListener(v->fn.run());
         b.setFilterTouchesWhenObscured(true);
@@ -195,7 +200,7 @@ public final class MainActivity extends Activity {
         return v;
     }
     void click(View v,int color,int radius,Runnable f) {
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x2415694a),round(color,radius),null));
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x17000000),round(color,radius),null));
         v.setFocusable(true);
         v.setOnClickListener(x->f.run());
     }
@@ -207,35 +212,38 @@ public final class MainActivity extends Activity {
     void header() { bar("木木安装器",false); }
     void bar(String name,boolean back) {
         panel.removeAllViews();page.scrollTo(0,0);showingHome=false;
+        dash.inSettings=false;dash.inAbout=false;
         if(!compact) page.setBackgroundColor(BG);
         LinearLayout r=row();
         ImageView logo=back ? image(R.drawable.i_back,INK,9) : image(R.drawable.pocket,0,0);
-        if(back) {click(logo,WHITE,20,this::reset);logo.setContentDescription("返回首页");}
-        r.addView(logo,dp(39),dp(39));
+        if(back) {click(logo,Color.TRANSPARENT,20,this::back);logo.setContentDescription("返回");}
+        r.addView(logo,dp(back?40:34),dp(back?40:34));
         LinearLayout tt=stack(null);
         flex(r,tt,10);
         line(tt,name,20,INK,true,0);
-        ImageView help=image(R.drawable.i_question,INK,9);
-        help.setContentDescription("使用帮助");
-        click(help,WHITE,24,this::help);
-        r.addView(help,dp(41),dp(41));
+        if(!back && "木木安装器".equals(name) && !compact && !submitted) {
+            ImageView cog=image(R.drawable.i_settings,INK,10);
+            cog.setContentDescription("设置");
+            click(cog,Color.TRANSPARENT,20,dash::settings);
+            r.addView(cog,dp(44),dp(44));
+        }
         add(panel,r,0);
     }
     void reset() { discard(); if(compact) finish(); else home(); }
     void help() {
         new AlertDialog.Builder(this).setTitle("使用帮助")
-            .setMessage("从微信或 QQ 打开\n先下载文件，再点“其他应用打开”或“分享”，选择木木安装器。没有授权时，先保存到“下载”，再从首页选取。\n\n支持的文件\nAPK、APK.1 及重复 .1 后缀，无需改名。APKS 可直接选整份文件，也能多选同一套分包。支持只有一套 APK 的 ZIP、未加密 APKM 和 XAPK。暂不支持 OBB 资源或多套设备变体。\n\n导出应用\n单包保存为 APK，分包保存为 APKS。保留原签名，不包含账号和应用数据。分包只适合配置兼容的手机。\n\n隐私\n打开与安装无需联网。搜索指定目录只读取授权范围，扫描共享存储需要单独允许管理所有文件。最近 20 条安装记录保存在手机上，可清空。")
+            .setMessage("从微信或 QQ 打开\n先下载文件，再点“其他应用打开”或“分享”，选择木木安装器。没有授权时，先保存到“下载”，再从首页选取。\n\n支持的文件\nAPK、APK.1 及重复 .1 后缀，无需改名。APKS 可直接选整份文件，也能多选同一套分包。支持只有一套 APK 的未加密 APKM 和 XAPK。暂不支持 OBB 资源或多套设备变体。\n\n导出应用\n单包保存为 APK，分包保存为 APKS。保留原签名，不包含账号和应用数据。分包只适合配置兼容的手机。\n\n隐私\n打开与安装无需联网。搜索指定目录只读取授权范围，扫描共享存储需要单独允许管理所有文件。安装记录只保存在本机，可在设置中关闭。")
             .setPositiveButton("知道了",null).show();
     }
 
     void divider(LinearLayout box) {
-        View v=new View(this); v.setBackgroundColor(0xffe6ece9);
+        View v=new View(this); v.setBackgroundColor(0xffe9e9e8);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,Math.max(1,dp(1)));
         lp.leftMargin=dp(38);box.addView(v,lp);
     }
     void entry(String text,String subtitle,int icon,Runnable action) {
         LinearLayout r=row();r.setPadding(0,dp(16),0,dp(16));
-        r.addView(image(icon,GREEN,0),dp(23),dp(23));
+        r.addView(image(icon,INK,0),dp(23),dp(23));
         LinearLayout fields=stack(null);flex(r,fields,15);
         line(fields,text,16,INK,false,0);
         if(!subtitle.isEmpty())line(fields,subtitle,13,SUB,false,4);
@@ -244,43 +252,17 @@ public final class MainActivity extends Activity {
     }
     void home() {
         if(compact){finish();return;}
-        header();showingHome=true;page.setBackgroundColor(WHITE);
-        ImageView hero=image(R.drawable.grove,0,0);
-        hero.setAdjustViewBounds(true);hero.setMaxHeight(dp(156));hero.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        hero.setBackground(round(MINT,15));hero.setClipToOutline(true);
-        add(panel,hero,20);
-        button(panel,"选择安装包",true,16,this::pick);
-        line(panel,"APK / APK.1 / APKS / APKM / XAPK / ZIP",12,SUB,false,9).setGravity(Gravity.CENTER);
-        add(panel,new Space(this),11);
-        entry("本地搜索","按文件名或格式筛选",R.drawable.i_search,()->
-                startActivityForResult(new Intent(this,LocalSearch.class),SEARCH));
-        divider(panel);
-        entry("导出应用","保存原签名 APK 或 APKS",R.drawable.i_out,this::exportApps);
-        divider(panel);
-        entry("安装记录","",R.drawable.i_history,this::history);
-        divider(panel);
-        LinearLayout r=row();r.setPadding(0,dp(15),0,dp(15));
-        r.addView(image(R.drawable.i_box,GREEN,0),dp(23),dp(23));
-        LinearLayout txt=stack(null);flex(r,txt,15);
-        line(txt,"快捷安装",16,INK,false,0);
-        line(txt,"从其他应用打开时，校验后直接由系统确认",13,SUB,false,5);
-        Switch toggle=new Switch(this);
-        toggle.setContentDescription("快捷安装");
-        toggle.setChecked(getSharedPreferences(PREF,0).getBoolean("quick",true));
-        toggle.setOnCheckedChangeListener((v,on)->getSharedPreferences(PREF,0).edit().putBoolean("quick",on).apply());
-        r.addView(toggle);click(r,WHITE,8,toggle::toggle);add(panel,r,0);
-        divider(panel);
-        entry("关于我与项目","",R.drawable.i_info,this::about);
+        dash.home();
     }
     void link(String url) {
         try {startActivity(new Intent(url.startsWith("mailto:")?Intent.ACTION_SENDTO:Intent.ACTION_VIEW,Uri.parse(url)));}
         catch(RuntimeException e){copy(url.replace("mailto:",""));}
     }
     void about() {
-        bar("关于我",true);page.setBackgroundColor(WHITE);
+        bar("关于我",true);dash.inAbout=true;page.setBackgroundColor(WHITE);
         line(panel,"木木  /  CherryRum",23,INK,true,28);
         line(panel,"我把平时在手机上常用的小工具放在 MumuTools 里。第一个是木木安装器，起因是微信收到的 APK 要改名，分包也不好分享。",15,SUB,false,10);
-        line(panel,"木木安装器  "+VERSION,13,GREEN,true,13);
+        line(panel,"木木安装器  "+VERSION,13,ACCENT,true,13);
         entry("GitHub","github.com/CherryRum",R.drawable.i_info,()->link("https://github.com/CherryRum"));
         divider(panel);
         entry("邮箱","yulin.1996@foxmail.com",R.drawable.i_chat,()->link("mailto:yulin.1996@foxmail.com"));
@@ -303,7 +285,13 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int code,Intent data) {
         super.onActivityResult(request,code,data);
-        if ((request==PICK || request==SEARCH) && code==RESULT_OK) {quick=false;receive(data);}
+        if ((request==PICK || request==SEARCH) && code==RESULT_OK) {
+            quick=false;
+            Intent selection=data;
+            if (request==SEARCH && data!=null && data.getStringExtra("local_file")!=null)
+                selection=new Intent(Intent.ACTION_VIEW,Uri.fromFile(new File(data.getStringExtra("local_file"))));
+            receive(selection);
+        }
         if (request==SAVE && code==RESULT_OK && data!=null) {
             if(chosen!=null) writeExport(chosen,data.getData());
             else {
@@ -325,7 +313,7 @@ public final class MainActivity extends Activity {
                 String.format(Locale.ROOT,"%.0f KB",n/1024.0);
     }
     void busy(String label) {
-        if(compact){panel.removeAllViews();line(panel,"木木安装器",16,GREEN,true,0);} else header();
+        if(compact){panel.removeAllViews();line(panel,"木木安装器",16,INK,true,0);} else bar("请稍候",false);
         LinearLayout box=compact?stack(panel):card(WHITE,28);
         progressTitle=line(box,label,18,INK,true,compact?15:0);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
@@ -350,8 +338,9 @@ public final class MainActivity extends Activity {
         generation++;
         File old=cache;
         result=null; cache=null; appIcon=null;
-        if (old!=null && !pool.isShutdown()) pool.execute(()->Sources.clear(old));
+        if(old!=null && !pool.isShutdown()) pool.execute(()->release(old));
     }
+    static void release(File f) { if(f!=null){ Sources.clear(f);activeImports.remove(f); } }
     void receive(Intent input) {
         discard();
         final List<Uri> files;
@@ -365,28 +354,29 @@ public final class MainActivity extends Activity {
             try {
                 folder=Files.createTempDirectory(getCacheDir().toPath(),"import-").toFile();
                 final File tmp=folder;
+                activeImports.add(tmp);
                 Sources.Result found=Sources.open(this,files,tmp,reporter(ticket));
                 Packages.Part base=found.plan.base;
-        PackageManager pm=getPackageManager();
-        String name=base.id;
-        Drawable icon=null;
-        try {
-            PackageInfo info=pm.getPackageArchiveInfo(base.file.getPath(),0);
-            if(info!=null && info.applicationInfo!=null) {
-                info.applicationInfo.sourceDir=info.applicationInfo.publicSourceDir=base.file.getPath();
-                String label=Sources.safe(info.applicationInfo.loadLabel(pm).toString());
-                if(!label.isEmpty()) name=label;
-                icon=info.applicationInfo.loadIcon(pm);
-            }
-        } catch(RuntimeException ignored) {}
+                PackageManager pm=getPackageManager();
+                String name=base.id;
+                Drawable icon=null;
+                try {
+                    PackageInfo info=pm.getPackageArchiveInfo(base.file.getPath(),0);
+                    if(info!=null && info.applicationInfo!=null) {
+                        info.applicationInfo.sourceDir=info.applicationInfo.publicSourceDir=base.file.getPath();
+                        String label=Sources.safe(info.applicationInfo.loadLabel(pm).toString());
+                        if(!label.isEmpty()) name=label;
+                        icon=info.applicationInfo.loadIcon(pm);
+                    }
+                } catch(RuntimeException ignored) {}
                 final String resolved=name;
                 final Drawable artwork=icon;
                 runOnUiThread(()->{
-                    if(ticket!=generation || isDestroyed()) {Sources.clear(tmp);return;}
+                    if(ticket!=generation || isDestroyed()) {release(tmp);return;}
                     cache=tmp; result=found; appName=resolved; appIcon=artwork; preview();
                 });
             } catch(Exception | LinkageError e) {
-                Sources.clear(folder);
+                release(folder);
                 String hint=e instanceof Packages.Problem ? e.getMessage() :
                     "无法解析或验证这个文件。请检查文件是否完整，并确认来源可信。";
                 android.util.Log.w("PocketInstall","import: "+e.getClass().getSimpleName()+
@@ -415,7 +405,7 @@ public final class MainActivity extends Activity {
     }
     void infoRow(LinearLayout box,String label,String hint,int icon,Runnable action) {
         LinearLayout r=row(); r.setPadding(0,dp(12),0,dp(12));
-        r.addView(image(icon,GREEN,0),dp(21),dp(21));
+        r.addView(image(icon,INK,0),dp(21),dp(21));
         LinearLayout tt=stack(null);flex(r,tt,11);
         line(tt,label,15,INK,true,0);
         if(!hint.isEmpty()) line(tt,hint,12,SUB,false,4);
@@ -477,7 +467,7 @@ public final class MainActivity extends Activity {
         bar("确认安装",true);
         LinearLayout app=card(WHITE,22);
         LinearLayout head=row();
-        ImageView logo=image(R.drawable.i_box,GREEN,0);
+        ImageView logo=image(R.drawable.i_box,INK,0);
         if(icon!=null) {logo.clearColorFilter();logo.setImageDrawable(icon);}
         head.addView(logo,dp(57),dp(57));
         LinearLayout tt=stack(null);flex(head,tt,14);
@@ -502,8 +492,8 @@ public final class MainActivity extends Activity {
                 sameCert ? "与已安装的 "+Sources.safe(old.versionName)+" 签名一致" :
                 plan.selected.size()>1 ? "所有分包签名一致，请确认文件来源可信。" : "请确认安装文件来自可信的发布者。";
         LinearLayout status=card(blocked?SAND:MINT,14);
-        TextView sign=line(status,headline,16,blocked?RED:GREEN,true,0);
-        symbol(sign,blocked?R.drawable.i_info:R.drawable.i_shield,blocked?RED:GREEN,20);
+        TextView sign=line(status,headline,16,blocked?RED:INK,true,0);
+        symbol(sign,blocked?R.drawable.i_info:R.drawable.i_shield,blocked?RED:INK,20);
         line(status,note,14,INK,false,7);
         LinearLayout details=card(WHITE,14);details.setPadding(dp(17),dp(5),dp(16),dp(5));
         infoRow(details,"安装文件",result.name,R.drawable.i_box,this::splitDialog);
@@ -559,12 +549,13 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         foreground=true;
+        if (dash.inSettings) dash.settings();
         if (fromSettings) { fromSettings=false; preview(); }
         if (pending!=null) launchConfirmation();
     }
     @Override protected void onPause() { foreground=false; super.onPause(); }
     void error(String text) {
-        header();
+        bar("读取文件",false);
         LinearLayout msg=card(WHITE,28);
         line(msg,"未能打开安装包",20,RED,true,0);
         line(msg,text,15,SUB,false,12);
@@ -577,10 +568,10 @@ public final class MainActivity extends Activity {
         submitted=false; sessionId=-1; pending=null;
         discard();
         if(quickSubmitted && (success || text.contains("已取消"))) {finish();return;}
-        header();
+        bar("安装结果",false);
         LinearLayout msg=card(WHITE,28);
-        TextView status=line(msg,success?"安装完成":"未安装",22,success?GREEN:INK,true,0);
-        symbol(status,success?R.drawable.i_tick:R.drawable.i_info,GREEN,25);
+        TextView status=line(msg,success?"安装完成":"未安装",22,success?INK:INK,true,0);
+        symbol(status,success?R.drawable.i_tick:R.drawable.i_info,INK,25);
         line(msg,success?appName+"    "+taskVersion:text,15,SUB,false,12);
         Intent start=success?getPackageManager().getLaunchIntentForPackage(taskPackage):null;
         if (start!=null) button(panel,"打开应用",true,18,()->{
@@ -594,37 +585,12 @@ public final class MainActivity extends Activity {
         catch(JSONException e){return new JSONArray();}
     }
     void remember() {
+        if(dash.limit()==0) return;
         JSONArray a=new JSONArray(), old=recent();
         for(int i=0;i<old.length();i++) if(old.optJSONArray(i)!=null && sessionId>=0 && old.optJSONArray(i).optInt(4,-2)==sessionId) return;
         a.put(new JSONArray().put(appName).put(taskPackage).put(taskVersion).put(System.currentTimeMillis()).put(sessionId));
-        for(int i=0;i<old.length() && a.length()<20;i++) a.put(old.opt(i));
+        for(int i=0;i<old.length() && a.length()<dash.limit();i++) a.put(old.opt(i));
         getSharedPreferences(PREF,0).edit().putString("history",a.toString()).apply();
-    }
-    void history() {
-        bar("安装记录",true);
-        JSONArray a=recent();
-        if(a.length()==0){
-            LinearLayout card=card(WHITE,22);
-            line(card,"还没有安装记录",18,INK,true,0);
-            line(card,"通过木木安装成功后，应用名称、版本和时间会显示在这里。",14,SUB,false,10);
-            button(card,"选择安装包",true,18,this::pick);return;
-        }
-        line(panel,"仅在本机保留最近 20 条成功记录",13,SUB,false,18);
-        SimpleDateFormat fmt=new SimpleDateFormat("MM/dd HH:mm",Locale.CHINA);
-        for(int i=0; i<a.length();i++){
-            JSONArray entry=a.optJSONArray(i);
-            if(entry==null) continue;
-            LinearLayout box=card(WHITE,12);
-            String id=entry.optString(1);
-            line(box,entry.optString(0)+"   "+entry.optString(2),16,INK,true,0);
-            line(box,id,13,SUB,false,5).setTextIsSelectable(true);
-            line(box,fmt.format(new Date(entry.optLong(3))),12,GREEN,false,6);
-        }
-        button(panel,"清空记录",false,16,()->new AlertDialog.Builder(this).setTitle("清空本机安装记录？")
-                .setMessage("不会卸载应用，也不会删除安装文件。")
-                .setNegativeButton("取消",null).setPositiveButton("清空",(d,w)->{
-                    getSharedPreferences(PREF,0).edit().remove("history").apply(); history();
-                }).show());
     }
     void exportApps() {
         int ticket=++generation;
@@ -667,7 +633,7 @@ public final class MainActivity extends Activity {
                 name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.END);
                 TextView tag=new TextView(MainActivity.this);
                 tag.setText(item.count>1?"APKS":"APK");tag.setTextSize(11);
-                tag.setTextColor(GREEN);tag.setBackground(round(MINT,9));
+                tag.setTextColor(INK);tag.setBackground(round(MINT,9));
                 tag.setPadding(dp(8),dp(3),dp(8),dp(3));labelBar.addView(tag);
                 add(row,labelBar,0);
                 line(row,item.id,12,SUB,false,3);
@@ -707,8 +673,8 @@ public final class MainActivity extends Activity {
                 Export.write(this,item,uri,reporter(ticket));
                 runOnUiThread(()->{
                     if(ticket!=generation || isDestroyed())return;
-                    header();LinearLayout box=card(WHITE,22);
-                    line(box,"导出完成",22,GREEN,true,0);
+                    bar("导出应用",false);LinearLayout box=card(WHITE,22);
+                    line(box,"导出完成",22,INK,true,0);
                     line(box,item.label+"   ·   "+item.count+" 个 APK",16,INK,true,12);
                     line(box,item.count==1?"已保存原签名 APK。":"已保存为一个 APKS 文件，里面的分包保留原始签名。对方需使用支持分包的安装器。",14,SUB,false,8);
                     button(panel,"分享文件",true,18,()->{
@@ -723,7 +689,7 @@ public final class MainActivity extends Activity {
             } catch(Exception e) {
                 runOnUiThread(()->{
                     if(ticket!=generation || isDestroyed())return;
-                    header();LinearLayout box=card(WHITE,24);
+                    bar("导出应用",false);LinearLayout box=card(WHITE,24);
                     line(box,"导出未完成",19,RED,true,0);
                     line(box,e instanceof Packages.Problem ? e.getMessage():"请换一个保存位置，并删除未完成的文件。",14,SUB,false,10);
                     button(panel,"返回首页",true,16,this::home);
@@ -735,7 +701,7 @@ public final class MainActivity extends Activity {
         generation++;
         InstallStatus.detach(this);
         pool.shutdownNow();
-        Sources.clear(cache);
+        release(cache);
         super.onDestroy();
     }
 }

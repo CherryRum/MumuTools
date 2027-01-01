@@ -2,7 +2,10 @@ package cn.pocket.installer;
 
 import android.app.*;
 import android.content.*;
+import android.content.res.ColorStateList;
 import android.database.Cursor;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.*;
 import android.net.Uri;
@@ -21,24 +24,27 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.regex.Pattern;
-import static cn.pocket.installer.MainActivity.*;
 
 /** Search on request only. The directory index lives only for this screen. */
 public final class LocalSearch extends Activity {
-    private static final int TREE=21, PICK=22, ACCESS=23;
+    private static final int TREE=21, ACCESS=23;
+    private static final int WHITE=0xffffffff, INK=0xff202122, SUB=0xff717276,
+            ACCENT=0xffd94b1e, MARK=0xffff5b2a, FIELD=0xfff3f3f2;
     private static final int MAX_HITS=4000, MAX_DIRS=20000, MAX_ENTRIES=300000;
     private static final String[] TABS={"全部","APK","APK.1","APKS","其他"};
+    private static final String[] ORDER={"时间 ↓","大小 ↓","名称"};
     private static final Pattern ONE=Pattern.compile(".*\\.apk(?:\\.1)+$");
     private static final Pattern SET=Pattern.compile(".*\\.apks(?:\\.1)*$");
-    private static final Pattern OTHER=Pattern.compile(".*\\.(?:xapk|apkm|zip)(?:\\.1)*$");
+    private static final Pattern OTHER=Pattern.compile(".*\\.(?:xapk|apkm)(?:\\.1)*$");
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
     private final List<Hit> all=new ArrayList<>(), shown=new ArrayList<>();
     private final TextView[] tabs=new TextView[TABS.length];
+    private final View[] marks=new View[TABS.length];
     private final SimpleDateFormat date=new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA);
     private EditText query;
-    private TextView status,empty,stop;
+    private TextView status,empty,sortButton,scanButton;
     private ListView list;
-    private int tab;
+    private int tab,sort;
     private String message="";
     private Scan active;
     private Future<?> job;
@@ -75,11 +81,10 @@ public final class LocalSearch extends Activity {
         if (bold) v.setTypeface(Typeface.DEFAULT_BOLD);
         return v;
     }
-    TextView action(String label,boolean primary,Runnable run) {
-        TextView b=text(label,14,primary?WHITE:GREEN,true);
+    TextView action(String label,int color,Runnable run) {
+        TextView b=text(label,14,color,false);
         b.setGravity(Gravity.CENTER); b.setMinHeight(dp(46)); b.setFocusable(true);
-        b.setPadding(dp(10),dp(7),dp(10),dp(7));
-        b.setBackground(shape(primary?GREEN:WHITE,14));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x15000000),null,shape(WHITE,4)));
         b.setOnClickListener(v->run.run()); return b;
     }
     void weight(LinearLayout row, View v,int left) {
@@ -88,62 +93,84 @@ public final class LocalSearch extends Activity {
     }
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        sort=getSharedPreferences("local",0).getInt("sort",0);
+        if(sort<0 || sort>=ORDER.length) sort=0;
+        getWindow().setStatusBarColor(WHITE);
+        getWindow().setNavigationBarColor(WHITE);
         LinearLayout root=row();root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        root.setPadding(dp(16),dp(10),dp(16),dp(12));
-        if(Build.VERSION.SDK_INT>=30) {
-            getWindow().setDecorFitsSystemWindows(false);
-            root.setOnApplyWindowInsetsListener((v,w)->{
-                android.graphics.Insets i=w.getInsets(WindowInsets.Type.systemBars()|
-                        WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
-                v.setPadding(i.left+dp(16),i.top+dp(10),i.right+dp(16),i.bottom+dp(12));
-                return w;
-            });
-        }
+        root.setBackgroundColor(WHITE);
+        root.setPadding(dp(20),dp(6),dp(20),dp(14));
         LinearLayout top=row();
         ImageView back=new ImageView(this); back.setImageResource(R.drawable.i_back);
         back.setColorFilter(INK);back.setContentDescription("返回");
-        back.setPadding(dp(10),dp(10),dp(10),dp(10)); back.setBackground(shape(WHITE,22));
-        back.setOnClickListener(v->finish()); top.addView(back,dp(42),dp(42));
-        weight(top,text("本地安装包",20,INK,true),12);
-        top.addView(action("直接选文件",false,()->pick(false)));
+        back.setPadding(0,dp(11),dp(14),dp(11));back.setFocusable(true);
+        back.setOnClickListener(v->finish()); top.addView(back,dp(40),dp(48));
+        weight(top,text("本地搜索",20,INK,true),0);
+        TextView folder=action("选择文件夹",ACCENT,this::pick);
+        folder.setPadding(dp(8),0,0,0);top.addView(folder);
         root.addView(top,-1,-2);
-        query=new EditText(this); query.setHint("搜索文件名或文件夹"); query.setTextSize(16);
+        query=new EditText(this); query.setHint("搜索文件名或文件夹"); query.setTextSize(15);
         query.setSingleLine();query.setTextColor(INK);query.setHintTextColor(SUB);
-        query.setPadding(dp(14),dp(13),dp(14),dp(13));query.setBackground(shape(WHITE,15));
+        query.setPadding(dp(13),dp(11),dp(13),dp(11));query.setBackground(shape(FIELD,10));
+        query.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         Drawable search=getDrawable(R.drawable.i_search).mutate(); search.setTint(SUB);
         search.setBounds(0,0,dp(20),dp(20));query.setCompoundDrawables(search,null,null,null);
-        query.setCompoundDrawablePadding(dp(9));query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        query.setCompoundDrawablePadding(dp(9));
+        query.setImeOptions(EditorInfo.IME_ACTION_SEARCH|EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         query.setOnEditorActionListener((v,action,e)->{hideKeyboard();return true;});
         LinearLayout.LayoutParams field=new LinearLayout.LayoutParams(-1,-2);
-        field.topMargin=dp(13);root.addView(query,field);
-        HorizontalScrollView strip=new HorizontalScrollView(this);
-        strip.setHorizontalScrollBarEnabled(false);
-        LinearLayout filters=row();filters.setPadding(0,dp(10),0,0);
+        field.topMargin=dp(9);root.addView(query,field);
+        LinearLayout filters=row();filters.setPadding(0,dp(4),0,0);
         for(int k=0;k<TABS.length;k++) {
             final int pos=k;
-            tabs[k]=action(TABS[k],false,()->{tab=pos; filter();list.setSelection(0);});
-            TextView v=tabs[k];v.setMinHeight(dp(37));v.setMinWidth(dp(60));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
-            lp.rightMargin=dp(6);filters.addView(v,lp);
+            LinearLayout cell=row();cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER);
+            tabs[k]=action(TABS[k],SUB,()->{tab=pos;filter();list.setSelection(0);});
+            tabs[k].setSingleLine();
+            tabs[k].setAutoSizeTextTypeUniformWithConfiguration(11,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            cell.addView(tabs[k],-1,-2);
+            marks[k]=new View(this);marks[k].setBackground(shape(MARK,2));
+            cell.addView(marks[k],dp(20),dp(3));weight(filters,cell,0);
         }
-        strip.addView(filters);root.addView(strip,-1,-2);
+        root.addView(filters,-1,-2);
+        View divider=new View(this);divider.setBackgroundColor(0xffeeeeee);root.addView(divider,-1,1);
         LinearLayout summary=row();summary.setMinimumHeight(dp(44));
         status=text("",13,SUB,false);weight(summary,status,0);
-        stop=action("停止",false,()->{cancel();message="已停止";filter();});
-        summary.addView(stop);root.addView(summary,-1,-2);
+        sortButton=action(ORDER[sort],SUB,()->{
+            sort=(sort+1)%ORDER.length;
+            getSharedPreferences("local",0).edit().putInt("sort",sort).apply();
+            sortResults();filter();list.setSelection(0);
+        });
+        sortButton.setPadding(dp(14),0,0,0);
+        summary.addView(sortButton);root.addView(summary,-1,-2);
         FrameLayout body=new FrameLayout(this);
-        list=new ListView(this);list.setDivider(new ColorDrawable(0xffdce7e0));list.setDividerHeight(1);
+        list=new ListView(this);list.setDivider(new ColorDrawable(0xffeeeeee));list.setDividerHeight(1);
         list.setAdapter(adapter);list.setOnItemClickListener((p,v,pos,id)->choose(shown.get(pos).uri));
         list.setOnTouchListener((v,e)->{if (e.getAction()==MotionEvent.ACTION_DOWN) hideKeyboard();return false;});
         empty=text("",15,SUB,false);empty.setGravity(Gravity.CENTER);
         empty.setLineSpacing(dp(5),1);empty.setPadding(dp(12),0,dp(12),0);
         body.addView(list);body.addView(empty);list.setEmptyView(empty);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout actions=row();actions.setPadding(0,dp(10),0,0);
-        weight(actions,action("选择文件夹",Build.VERSION.SDK_INT<30,()->pick(true)),0);
-        if(Build.VERSION.SDK_INT>=30) weight(actions,action("扫描手机",true,this::phone),9);
-        root.addView(actions,-1,-2);
+        scanButton=action("扫描手机",WHITE,()->{
+            if(active==null) phone();
+            else {cancel();message="已停止";filter();}
+        });
+        scanButton.setTextSize(16);scanButton.setTypeface(Typeface.DEFAULT_BOLD);scanButton.setMinHeight(dp(52));
+        scanButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff),shape(INK,12),null));
+        LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(-1,-2);
+        actionParams.topMargin=dp(10);root.addView(scanButton,actionParams);
+        if(Build.VERSION.SDK_INT>=30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((v,w)->{
+                android.graphics.Insets i=w.getInsets(WindowInsets.Type.systemBars()|
+                        WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+                v.setPadding(i.left+dp(20),i.top+dp(6),i.right+dp(20),i.bottom+dp(14));
+                boolean tight=w.isVisible(WindowInsets.Type.ime()) &&
+                        getResources().getDisplayMetrics().heightPixels-i.top-i.bottom<dp(370);
+                top.setVisibility(tight?View.GONE:View.VISIBLE);
+                scanButton.setVisibility(tight?View.GONE:View.VISIBLE);
+                return w;
+            });
+        }
         query.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
             public void onTextChanged(CharSequence s,int start,int before,int count) {}
@@ -157,73 +184,129 @@ public final class LocalSearch extends Activity {
             query.clearFocus();
         }
     }
+    void sortResults() {
+        java.text.Collator collator=java.text.Collator.getInstance(Locale.CHINA);
+        all.sort((a,b)->{
+            int order=sort==0?Long.compare(b.time,a.time):sort==1?Long.compare(b.bytes,a.bytes):0;
+            if(order!=0) return order;
+            int names=collator.compare(a.name,b.name);
+            return names!=0?names:a.folder.compareToIgnoreCase(b.folder);
+        });
+    }
     void filter() {
         for (int i=0;i<tabs.length;i++) {
-            tabs[i].setTextColor(i==tab?WHITE:GREEN);
-            tabs[i].setBackground(shape(i==tab?GREEN:MINT,18));tabs[i].setSelected(i==tab);
+            tabs[i].setTextColor(i==tab?INK:SUB);
+            tabs[i].setTypeface(i==tab?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);
+            tabs[i].setSelected(i==tab);
+            marks[i].setVisibility(i==tab?View.VISIBLE:View.INVISIBLE);
         }
         String q=query.getText().toString().trim().toLowerCase(Locale.ROOT);
         shown.clear();
         for(Hit h:all) if ((tab==0 || tab==h.type) && (q.isEmpty() ||
                 h.name.toLowerCase(Locale.ROOT).contains(q) || h.folder.toLowerCase(Locale.ROOT).contains(q)))
             shown.add(h);
-        stop.setVisibility(active==null?View.GONE:View.VISIBLE);
-        status.setText(message.isEmpty()?"按修改时间排序":message+"  ·  "+shown.size()+" / "+all.size()+" 个文件");
+        scanButton.setText(active==null?"扫描手机":"停止扫描");
+        sortButton.setText(ORDER[sort]);
+        sortButton.setContentDescription("排序方式，"+ORDER[sort]+"，点按切换");
+        String counter=shown.size()+" 个文件";
+        status.setText(message.isEmpty()?counter:counter+"  ·  "+message);
         String hint=Build.VERSION.SDK_INT>=30 ?
-                "选择文件夹，只搜索你授权的目录。\n也可扫描手机，需允许管理所有文件。" :
-                "选择文件夹，搜索你授权的目录。";
+                "选择文件夹，或扫描手机查找安装包" :
+                "选择文件夹，搜索你授权的目录";
         if(active!=null) hint="正在查找安装包…";
         else if(!all.isEmpty()) hint="没有匹配的文件，请更换关键词或格式。";
-        else if(!message.isEmpty()) hint="没有找到可读的安装包。\n请换一个文件夹，或直接选择文件。";
-        if(tab==4) hint+="\n其他格式包括 ZIP、APKM 和 XAPK。";
+        else if(job!=null) hint="没有找到可读的安装包，请换一个文件夹。";
+        if(tab==4) hint+="\n其他格式包括 APKM 和 XAPK。";
         empty.setText(hint);adapter.notifyDataSetChanged();
+    }
+    /** A folded document with a format marker, drawn on a 44 x 50 grid. */
+    final class DocumentMark extends View {
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final android.graphics.Path paper=new android.graphics.Path(),fold=new android.graphics.Path();
+        String label="APK";
+        int color=MARK;
+        DocumentMark(){
+            super(LocalSearch.this);
+            paper.moveTo(10,2);paper.lineTo(30,2);paper.lineTo(42,14);paper.lineTo(42,43);
+            paper.quadTo(42,48,37,48);paper.lineTo(10,48);paper.quadTo(5,48,5,43);
+            paper.lineTo(5,7);paper.quadTo(5,2,10,2);paper.close();
+            fold.moveTo(30,2);fold.lineTo(42,14);fold.lineTo(34,14);fold.quadTo(30,14,30,10);fold.close();
+            paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextAlign(Paint.Align.CENTER);
+        }
+        void show(Hit h){
+            label=h.type==1?"APK":h.type==2?".1":h.type==3?"APKS":
+                    h.name.toLowerCase(Locale.ROOT).matches(".*\\.apkm(?:\\.1)*$")?"APKM":"XAPK";
+            color=h.type<=2?MARK:INK;
+            invalidate();
+        }
+        @Override protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            c.save();c.scale(getWidth()/44f,getHeight()/50f);
+            paint.setColor(0xffe8e8e7);c.drawPath(paper,paint);
+            paint.setColor(0xffc6c7c9);c.drawPath(fold,paint);
+            float w=label.length()==2?21:label.length()==3?29:35;
+            paint.setColor(color);c.drawRoundRect(0,26,w,42,3,3,paint);
+            paint.setColor(WHITE);paint.setTextSize(label.length()==2?12:10);
+            c.drawText(label,w/2,34-(paint.ascent()+paint.descent())/2,paint);
+            c.restore();
+        }
+    }
+    final class ItemRow extends LinearLayout {
+        final DocumentMark mark=new DocumentMark();
+        final TextView name=text("",15,INK,true), meta=text("",12,SUB,false), path=text("",12,SUB,false);
+        ItemRow(){
+            super(LocalSearch.this);
+            setGravity(Gravity.CENTER_VERTICAL);setPadding(0,dp(13),0,dp(13));
+            addView(mark,dp(44),dp(50));
+            LinearLayout info=row();info.setOrientation(VERTICAL);
+            for(TextView line:new TextView[]{name,meta,path}){
+                line.setSingleLine();line.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                if(line!=name) line.setPadding(0,dp(3),0,0);
+                info.addView(line,-1,-2);
+            }
+            weight(this,info,13);
+            ImageView arrow=new ImageView(LocalSearch.this);
+            arrow.setImageResource(R.drawable.i_right);arrow.setColorFilter(0xffa5a6a8);
+            arrow.setPadding(dp(8),0,0,0);addView(arrow,dp(25),dp(17));
+        }
+        void bind(Hit h){
+            mark.show(h);name.setText(Sources.safe(h.name));path.setText(Sources.safe(h.folder));
+            meta.setText((h.bytes<0?"大小未知":Formatter.formatFileSize(LocalSearch.this,h.bytes))+
+                    "  ·  "+(h.time<=0?"时间未知":date.format(new Date(h.time))));
+        }
     }
     final BaseAdapter adapter=new BaseAdapter() {
         public int getCount(){ return shown.size(); }
         public Hit getItem(int p){return shown.get(p);}
         public long getItemId(int p){return p;}
         public View getView(int pos, View old, ViewGroup parent) {
-            LinearLayout box=(LinearLayout)old;
-            if(box==null) {
-                box=row();box.setOrientation(LinearLayout.VERTICAL);
-                box.setPadding(dp(3),dp(13),dp(3),dp(13));
-                for(int i=0;i<3;i++) {
-                    TextView v=text("",i==0?16:13,i==0?INK:SUB,i==0);
-                    v.setSingleLine();v.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-                    if(i>0) v.setPadding(0,dp(3),0,0);
-                    box.addView(v,-1,-2);
-                }
-            }
-            Hit h=getItem(pos);
-            ((TextView)box.getChildAt(0)).setText(Sources.safe(h.name));
-            ((TextView)box.getChildAt(1)).setText(Sources.safe(h.folder));
-            ((TextView)box.getChildAt(2)).setText((h.bytes<0?"大小未知":Formatter.formatFileSize(LocalSearch.this,h.bytes))+
-                    "     "+(h.time<=0?"时间未知":date.format(new Date(h.time))));
-            return box;
+            ItemRow line=old==null?new ItemRow():(ItemRow)old;
+            line.bind(getItem(pos));return line;
         }
     };
     void choose(Uri uri) {
         cancel();
-        Intent result=new Intent(this,MainActivity.class).setData(uri);
-        if("content".equals(uri.getScheme())) result.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        Intent result=new Intent();
+        if("file".equals(uri.getScheme())) result.putExtra("local_file",uri.getPath());
+        else if("content".equals(uri.getScheme())) result.setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        else return;
         setResult(RESULT_OK,result);finish();
     }
-    void pick(boolean tree) {
+    void pick() {
         hideKeyboard();
-        Intent i=new Intent(tree?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_OPEN_DOCUMENT);
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        if(!tree) i.addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-        try {startActivityForResult(i,tree?TREE:PICK);}
+        try {startActivityForResult(i,TREE);}
         catch(RuntimeException ex){notice("系统文件选择器不可用，请在文件管理器中分享文件给木木。");}
     }
     void notice(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     void phone() {
         hideKeyboard();
-        if(Build.VERSION.SDK_INT<30) {pick(true);return;}
+        if(Build.VERSION.SDK_INT<30) {pick();return;}
         if(Environment.isExternalStorageManager()){start(null);return;}
         new AlertDialog.Builder(this).setTitle("扫描手机存储")
-            .setMessage("需要在系统设置中允许木木管理所有文件。此权限可读写共享存储，扫描只读取文件名、路径、大小和时间。将跳过隐藏目录和受限目录。\n\n可以跳过授权，改为选择文件夹或直接选文件。")
-            .setNegativeButton("取消",null).setNeutralButton("选择文件夹",(d,w)->pick(true))
+            .setMessage("请在系统设置中允许木木管理所有文件。此权限可读写共享存储，扫描只读取文件名、路径、大小和时间，并跳过隐藏和受限目录。\n\n也可以跳过授权，只选择一个文件夹。")
+            .setNegativeButton("取消",null).setNeutralButton("选择文件夹",(d,w)->pick())
             .setPositiveButton("前往设置",(d,w)->{
                 try {startActivityForResult(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                         Uri.parse("package:"+getPackageName())),ACCESS);}
@@ -237,12 +320,11 @@ public final class LocalSearch extends Activity {
         super.onActivityResult(code,status,data);
         if(code==ACCESS && Build.VERSION.SDK_INT>=30) {
             if(Environment.isExternalStorageManager()) start(null);
-            else notice("未授权，仍可选择文件夹或直接选择文件。");
+            else notice("未授权，仍可选择文件夹。");
         } else if(status==RESULT_OK && data!=null && data.getData()!=null) {
             Uri uri=data.getData();
             if(!"content".equals(uri.getScheme())) {notice("请选择系统文件管理器提供的文件。");return;}
             if(code==TREE && DocumentsContract.isTreeUri(uri)) start(uri);
-            if(code==PICK) choose(uri);
         }
     }
     void start(Uri tree) {
@@ -279,7 +361,7 @@ public final class LocalSearch extends Activity {
             runOnUiThread(()->{
                 if(active!=this || isDestroyed()) return;
                 all.addAll(batch);
-                all.sort((a,b)->Long.compare(b.time,a.time));
+                sortResults();
                 if(done) active=null;
                 message=label;filter();
             });
@@ -287,7 +369,7 @@ public final class LocalSearch extends Activity {
         @Override public void run() {
             try {
                 if(tree==null) disk();else directory();
-                publish(true,limited?"已达上限，请缩小范围":skipped?"完成，已略过受限目录":"搜索完成");
+                publish(true,limited?"已达上限，请缩小范围":skipped?"已略过受限目录":"");
             } catch(Exception e) {publish(true,"读取受限，请重新选择");}
         }
         void disk() throws IOException {

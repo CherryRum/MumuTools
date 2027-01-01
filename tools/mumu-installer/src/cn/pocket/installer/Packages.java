@@ -160,6 +160,38 @@ final class Packages {
     private static final Pattern NO_DATA = Pattern.compile(
             "(?:\\[\\s*\\]|\\{\\s*\\}|null|false|0|\"\")\\s*[,}]");
     private static final Pattern APK_NAME = Pattern.compile(".*\\.apk(?:\\.1)*");
+    private static final String PACKAGE_ONLY =
+            "木木不打开普通 ZIP 压缩包。请选择 APK、APK.1、APKS、APKM 或 XAPK，或多选同一套 APK 分包。";
+
+    private static String sourceKind(String raw) {
+        String value=raw==null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        int end=value.length();
+        while (end>=2 && value.startsWith(".1",end-2)) end-=2;
+        return value.substring(0,end);
+    }
+
+    /** Check the actual source, not the generated cache name. Plain APKs can also be
+     * recognized by their own manifest when the provider only sends an opaque ID.
+     */
+    static boolean allowBundle(String displayName, String uriName, String... mimeTypes) throws Problem {
+        String name=sourceKind(displayName), path=sourceKind(uriName);
+        require(!name.endsWith(".zip") && !path.endsWith(".zip"), PACKAGE_ONLY);
+        for (String value:new String[]{name,path}) {
+            if (value.endsWith(".apks") || value.endsWith(".apkm") || value.endsWith(".xapk")) return true;
+            if (value.endsWith(".apk")) return false;
+        }
+        boolean bundle=false;
+        for (String raw:mimeTypes) {
+            if (raw==null) continue;
+            String type=sourceKind(raw.split(";",2)[0]);
+            require(!type.equals("application/zip") && !type.equals("application/x-zip") &&
+                    !type.equals("application/x-zip-compressed") && !type.equals("application/zip-compressed"),
+                    PACKAGE_ONLY);
+            if (type.equals("application/vnd.apkmirror.apk-bundle") ||
+                    type.matches("application/(?:x-)?(?:apks|apkm|xapk)")) bundle=true;
+        }
+        return bundle;
+    }
 
     // Some XAPK manifests declare data files that are absent in a partial download.
     // Inspect only metadata. We never follow its URLs or use its paths for extraction.
@@ -179,7 +211,7 @@ final class Packages {
             require(NO_DATA.matcher(json).region(keys.end(),json.length()).lookingAt(), DATA_WARNING);
     }
 
-    /** Single-set APKS, ZIP, unencrypted APKM, and APK-only XAPK use the same ZIP layout.
+    /** Single-set APKS, unencrypted APKM, and APK-only XAPK use the same ZIP layout.
      *  Validate the complete directory before writing any files, including trailing entries.
      */
     private static List<ZipEntry> archiveParts(ZipFile zip) throws IOException {
@@ -224,7 +256,7 @@ final class Packages {
     }
 
     /** Never use the archive's paths as output paths. No nested archives or mixed groups. */
-    private static List<File> unpack(List<File> inputs, File dir, Reporter cb) throws Exception {
+    private static List<File> unpack(List<File> inputs, File dir, Reporter cb, boolean allowBundle) throws Exception {
         List<File> apks = new ArrayList<>();
         long left = MAX;
         require(!inputs.isEmpty() && inputs.size() <= COUNT, "请一次选择一套安装包，最多 128 个文件。");
@@ -237,6 +269,7 @@ final class Packages {
                     continue;
                 }
                 require(inputs.size()==1, "请单独选择一个分包压缩文件，或同时选择一套原始 APK。");
+                require(allowBundle, PACKAGE_ONLY);
                 List<ZipEntry> entries = archiveParts(z);
                 for (ZipEntry e : entries) {
                     long allowance = Math.min(left, dir.getUsableSpace() - RESERVE);
@@ -264,7 +297,12 @@ final class Packages {
     }
 
     static Plan read(List<File> inputs, File dir, int api, String[] abis, int dpi, Reporter cb) throws Exception {
-        List<File> files = unpack(inputs,dir,cb);
+        return read(inputs,dir,api,abis,dpi,cb,true);
+    }
+
+    static Plan read(List<File> inputs, File dir, int api, String[] abis, int dpi, Reporter cb,
+                     boolean allowBundle) throws Exception {
+        List<File> files = unpack(inputs,dir,cb,allowBundle);
         List<Part> parts = new ArrayList<>();
         for (File f : files) {
             cb.note("正在验证签名 · "+(parts.size()+1)+" / "+files.size(),parts.size(),files.size());

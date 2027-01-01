@@ -11,6 +11,44 @@ public final class ArchiveCheck {
     static byte[] apk;
     static int checks;
 
+    private static void source(String display, String leaf, String mime, Boolean expected) throws Exception {
+        try {
+            boolean allowed=Packages.allowBundle(display,leaf,mime);
+            if (expected==null || allowed!=expected) throw new AssertionError("Unexpected source "+display+" "+mime);
+        } catch (Packages.Problem blocked) {
+            if (expected!=null || !blocked.getMessage().contains("普通 ZIP")) throw blocked;
+        }
+        checks++;
+        System.out.println("PASS source "+display+" "+leaf+" "+mime);
+    }
+
+    private static void opaqueSource() throws Exception {
+        Path dir=Files.createTempDirectory("mumu-source-");
+        try {
+            Path input=dir.resolve("input0.apk");
+            boolean allow=Packages.allowBundle("","6798","application/octet-stream");
+            Files.write(input,apk);
+            List<File> selection=Collections.singletonList(input.toFile());
+            Packages.read(selection,dir.toFile(),37,new String[]{"arm64-v8a"},480,(s,n,t)->{},allow);
+            try (ZipOutputStream zip=new ZipOutputStream(Files.newOutputStream(input))) {
+                zip.putNextEntry(new ZipEntry("base.apk"));zip.write(apk);zip.closeEntry();
+            }
+            try {
+                Packages.read(selection,dir.toFile(),37,new String[]{"arm64-v8a"},480,(s,n,t)->{},allow);
+                throw new AssertionError("Unidentified archive accepted");
+            } catch (Packages.Problem e) {
+                if (!e.getMessage().contains("普通 ZIP")) throw e;
+            }
+            checks++;
+            System.out.println("PASS opaque source accepts real APK only");
+        } finally {
+            try (DirectoryStream<Path> stream=Files.newDirectoryStream(dir)) {
+                for (Path file:stream) Files.delete(file);
+            }
+            Files.delete(dir);
+        }
+    }
+
     static void check(String label, String refusal, String... entries) throws Exception {
         Path temp=Files.createTempDirectory("mumu-archive-");
         try {
@@ -106,12 +144,24 @@ public final class ArchiveCheck {
 
     public static void main(String[] args) throws Exception {
         apk=Files.readAllBytes(Paths.get(args[0]));
+        source("backup.zip","319","application/octet-stream",null);
+        source("demo.ZIP.1.1","319","application/x-apks",null);
+        source("","file.zip.1",null,null);
+        source("","319","application/x-zip-compressed",null);
+        source("","319","application/zip; charset=UTF-8",null);
+        source("demo.apks","319","application/zip",true);
+        source("","demo.apks.1","application/x-zip",true);
+        source("demo.APKM.1","319","application/zip",true);
+        source("demo.xapk","319","application/octet-stream",true);
+        source("","319","application/x-apks",true);
+        source("base.apk.1","319","application/zip",false);
+        opaqueSource();
         for (int i=0;i<4;i++) bundle(i);
         architectures("arm64_v8a","","feature","config.arm64_v8a","feature.config.arm64_v8a",
                 "config.armeabi_v7a","feature.config.armeabi_v7a");
         architectures("armeabi_v7a","","feature","config.arm64_v8a","config.armeabi_v7a","feature.config.armeabi_v7a");
         architectures(null,"","feature","config.arm64_v8a","feature.config.armeabi_v7a");
-        check("ZIP nested APK.1",null,"backup/f.APK.1.1",null,"README.txt","OK","__MACOSX/._f.apk","meta");
+        check("APKS nested APK.1",null,"backup/f.APK.1.1",null,"README.txt","OK","__MACOSX/._f.apk","meta");
         check("APKM layout",null,"base.apk",null,"info.json","{\"package\":\"demo\"}",
                 "icon.png","image","META-INF/BNDLTOOL.RSA","metadata");
         check("XAPK layout",null,"cn.demo.apk",null,"manifest.json","{\"expansions\":[  ]}","icon.png","image");

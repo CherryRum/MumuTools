@@ -13,6 +13,16 @@ import java.util.*;
 
 final class Sources {
     static final String RETRY = "请在 QQ 或微信中下载完成，保存到手机的“下载”目录，再点下方按钮选取。";
+    // Keep the sender's MIME hint alongside the selection until provider metadata is
+    // queried on the worker thread. A multi-select MIME may refer to only one item.
+    private static final class Selection extends ArrayList<Uri> {
+        final String mime;
+        Selection(Set<Uri> items,String type) {
+            super(items);
+            mime=items.size()==1 ? type : null;
+        }
+    }
+
     private static void add(Set<Uri> all, Object item) throws Packages.Problem {
         if (!(item instanceof Uri)) return;
         Uri uri = ((Uri)item).normalizeScheme();
@@ -74,7 +84,7 @@ final class Sources {
             else if (contentOnly(streams) && streams.size()==items.size()) items=streams;
         }
         Packages.require(!items.isEmpty(),"来源没有提供可读取的文件。"+RETRY);
-        return new ArrayList<>(items);
+        return new Selection(items,intent.getType());
     }
 
     static String safe(String raw) {
@@ -112,6 +122,8 @@ final class Sources {
         MessageDigest hash=uris.size()==1 ? MessageDigest.getInstance("SHA-256") : null;
         ContentResolver resolver=ctx.getContentResolver();
         List<File> inputs = new ArrayList<>();
+        String senderType=uris instanceof Selection ? ((Selection)uris).mime : null;
+        boolean allowBundle=false;
         long left=Packages.MAX;
         for (Uri uri:uris) {
             long size=-1;
@@ -133,10 +145,15 @@ final class Sources {
                 Packages.require(uri.getPath()!=null && new File(uri.getPath()).getCanonicalPath().startsWith(root),
                         "来源传来的是受限路径。"+RETRY);
             }
-            if (name.isEmpty()) {
-                String last=uri.getLastPathSegment();
-                if (last!=null) name=safe(last.substring(last.lastIndexOf('/')+1));
+            String last=uri.getLastPathSegment();
+            String leaf=last==null ? "" : safe(last.substring(last.lastIndexOf('/')+1));
+            String providerType=null;
+            if ("content".equals(uri.getScheme()) && uris.size()==1) {
+                try { providerType=resolver.getType(uri); }
+                catch (RuntimeException ignored) { /* The display name can still be usable. */ }
             }
+            allowBundle=Packages.allowBundle(name,leaf,senderType,providerType);
+            if (name.isEmpty()) name=leaf;
             result.name = uris.size()==1 ? (name.isEmpty() ? "收到的文件" : name) : uris.size()+" 个文件";
             File input=new File(dir,"input"+inputs.size()+".apk");
             long capacity = Math.min(left, dir.getUsableSpace()-Packages.RESERVE);
@@ -159,7 +176,7 @@ final class Sources {
             result.sha256=hex.toString();
         }
         result.plan=Packages.read(inputs,dir,Build.VERSION.SDK_INT,Build.SUPPORTED_ABIS,
-                ctx.getResources().getDisplayMetrics().densityDpi,cb);
+                ctx.getResources().getDisplayMetrics().densityDpi,cb,allowBundle);
         return result;
     }
 
