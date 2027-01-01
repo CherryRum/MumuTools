@@ -1,0 +1,157 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.pocket.installer"
+    android:versionName="1.2.0" android:versionCode="3">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
+    </queries>
+    <application android:label="木木安装器" android:theme="@style/AppTheme"
+        android:icon="@drawable/pocket" android:allowBackup="false"
+        android:usesCleartextTraffic="false" android:requestLegacyExternalStorage="false">
+        <activity android:name=".MainActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="application/vnd.android.package-archive"/>
+                <data android:mimeType="application/octet-stream"/>
+                <data android:mimeType="application/zip"/>
+                <data android:mimeType="application/x-zip-compressed"/>
+                <data android:mimeType="application/x-zip"/>
+                <data android:mimeType="application/apk"/>
+                <data android:mimeType="application/x-apk"/>
+                <data android:mimeType="application/apks"/>
+                <data android:mimeType="application/x-apks"/>
+                <data android:mimeType="application/xapk"/>
+                <data android:mimeType="application/x-xapk"/>
+                <data android:mimeType="application/apkm"/>
+                <data android:mimeType="application/x-apkm"/>
+                <data android:mimeType="application/vnd.apkmirror.apk-bundle"/>
+                <data android:mimeType="application/apk.1"/>
+                <data android:mimeType="application/apk.1.1"/>
+                <data android:mimeType="application/apk.1.1.1"/>
+                <data android:mimeType="application/apk.1.1.1.1"/>
+                <data android:mimeType="application/apk.1.1.1.1.1"/>
+                <data android:mimeType="application/apks.1"/>
+                <data android:mimeType="application/apks.1.1"/>
+                <data android:mimeType="application/xapk.1"/>
+                <data android:mimeType="application/apkm.1"/>
+                <data android:mimeType="application/zip.1"/>
+                <data android:mimeType="binary/octet-stream"/>
+            </intent-filter>
+            <!-- Only handle ambiguous types with opaque IDs for common chat file providers. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content" android:host="com.tencent.mm.external.fileprovider"/>
+                <data android:scheme="content" android:host="com.tencent.mobileqq.fileprovider"/>
+                <data android:scheme="content" android:host="com.tencent.mobileqq.external.fileprovider"/>
+                <data android:scheme="content" android:host="com.tencent.mobileqq.shareFileProvide"/>
+                <data android:mimeType="application/1"/>
+                <data android:mimeType="application/x-unknown"/>
+                <data android:mimeType="application/octetstream"/>
+                <data android:mimeType="application/x-octet-stream"/>
+                <data android:mimeType="application/unknown"/>
+                <data android:mimeType="application/force-download"/>
+            </intent-filter>
+            <!-- A VIEW without a MIME type needs a separate path-only filter. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content" android:host="*"/>
+                <data android:scheme="file" android:host="*"/>
+                <data android:pathSuffix=".apk" android:pathPattern=".*\\.apk"/>
+                <data android:pathSuffix=".apk.1" android:pathPattern=".*\\.apk\\.1"/>
+                <data android:pathSuffix=".apk.1.1" android:pathPattern=".*\\.apk\\.1\\.1"/>
+                <data android:pathSuffix=".apk.1.1.1" android:pathPattern=".*\\.apk\\.1\\.1\\.1"/>
+                <data android:pathSuffix=".apk.1.1.1.1" android:pathPattern=".*\\.apk\\.1\\.1\\.1\\.1"/>
+                <data android:pathSuffix=".apk.1.1.1.1.1" android:pathPattern=".*\\.apk\\.1\\.1\\.1\\.1\\.1"/>
+                <data android:pathSuffix=".apks" android:pathPattern=".*\\.apks"/>
+                <data android:pathSuffix=".apks.1" android:pathPattern=".*\\.apks\\.1"/>
+                <data android:pathSuffix=".apks.1.1" android:pathPattern=".*\\.apks\\.1\\.1"/>
+                <data android:pathSuffix=".xapk" android:pathPattern=".*\\.xapk"/>
+                <data android:pathSuffix=".xapk.1" android:pathPattern=".*\\.xapk\\.1"/>
+                <data android:pathSuffix=".apkm" android:pathPattern=".*\\.apkm"/>
+                <data android:pathSuffix=".apkm.1" android:pathPattern=".*\\.apkm\\.1"/>
+                <data android:pathSuffix=".zip" android:pathPattern=".*\\.zip"/>
+                <data android:pathSuffix=".zip.1" android:pathPattern=".*\\.zip\\.1"/>
+            </intent-filter>
+            <!-- An incorrect MIME type is accepted only for a matching package suffix. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content" android:host="*"/>
+                <data android:scheme="file" android:host="*"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathSuffix=".apk" android:pathPattern=".*\\.apk"/>
+                <data android:pathSuffix=".apk.1" android:pathPattern=".*\\.apk\\.1"/>
+                <data android:pathSuffix=".apk.1.1" android:pathPattern=".*\\.apk\\.1\\.1"/>
+                <data android:pathSuffix=".apk.1.1.1" android:pathPattern=".*\\.apk\\.1\\.1\\.1"/>
+                <data android:pathSuffix=".apk.1.1.1.1" android:pathPattern=".*\\.apk\\.1\\.1\\.1\\.1"/>
+                <data android:pathSuffix=".apk.1.1.1.1.1" android:pathPattern=".*\\.apk\\.1\\.1\\.1\\.1\\.1"/>
+                <data android:pathSuffix=".apks" android:pathPattern=".*\\.apks"/>
+                <data android:pathSuffix=".apks.1" android:pathPattern=".*\\.apks\\.1"/>
+                <data android:pathSuffix=".apks.1.1" android:pathPattern=".*\\.apks\\.1\\.1"/>
+                <data android:pathSuffix=".xapk" android:pathPattern=".*\\.xapk"/>
+                <data android:pathSuffix=".xapk.1" android:pathPattern=".*\\.xapk\\.1"/>
+                <data android:pathSuffix=".apkm" android:pathPattern=".*\\.apkm"/>
+                <data android:pathSuffix=".apkm.1" android:pathPattern=".*\\.apkm\\.1"/>
+                <data android:pathSuffix=".zip" android:pathPattern=".*\\.zip"/>
+                <data android:pathSuffix=".zip.1" android:pathPattern=".*\\.zip\\.1"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/vnd.android.package-archive"/>
+                <data android:mimeType="application/octet-stream"/>
+                <data android:mimeType="application/zip"/>
+                <data android:mimeType="application/x-zip-compressed"/>
+                <data android:mimeType="application/x-zip"/>
+                <data android:mimeType="application/apk"/>
+                <data android:mimeType="application/x-apk"/>
+                <data android:mimeType="application/apks"/>
+                <data android:mimeType="application/x-apks"/>
+                <data android:mimeType="application/xapk"/>
+                <data android:mimeType="application/x-xapk"/>
+                <data android:mimeType="application/apkm"/>
+                <data android:mimeType="application/x-apkm"/>
+                <data android:mimeType="application/vnd.apkmirror.apk-bundle"/>
+                <data android:mimeType="application/apk.1"/>
+                <data android:mimeType="application/apk.1.1"/>
+                <data android:mimeType="application/apk.1.1.1"/>
+                <data android:mimeType="application/apk.1.1.1.1"/>
+                <data android:mimeType="application/apk.1.1.1.1.1"/>
+                <data android:mimeType="application/apks.1"/>
+                <data android:mimeType="application/apks.1.1"/>
+                <data android:mimeType="application/xapk.1"/>
+                <data android:mimeType="application/apkm.1"/>
+                <data android:mimeType="application/zip.1"/>
+                <data android:mimeType="application/1"/>
+                <data android:mimeType="application/x-unknown"/>
+                <data android:mimeType="application/octetstream"/>
+                <data android:mimeType="application/x-octet-stream"/>
+                <data android:mimeType="application/unknown"/>
+                <data android:mimeType="application/force-download"/>
+                <data android:mimeType="binary/octet-stream"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".LocalSearch" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"/>
+        <receiver android:name=".InstallStatus" android:exported="false"/>
+    </application>
+</manifest>
